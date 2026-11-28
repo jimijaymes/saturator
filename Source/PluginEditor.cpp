@@ -40,10 +40,10 @@ void SaturatorEditor::paint(juce::Graphics& g){
  g.setFont(juce::Font(juce::FontOptions(11)));g.drawText("Stage drives offset master drive (0 dB = linked). Transformer 2 defaults to Off.",440,956,520,28,juce::Justification::centredRight);
 }
 void SaturatorEditor::resized(){
- for(int i=0;i<4;++i){auto& k=dials[(size_t)i];int x=35+i*155;k.control.setBounds(x,162,136,102);k.label.setBounds(x,263,136,21);}
+ for(int i=0;i<4;++i){auto& k=dials[(size_t)i];int x=35+i*155;k.control.setBounds(x,162,136,102);k.label.setBounds(x,267,136,21);}
  for(int i=4;i<8;++i){auto& k=dials[(size_t)i];int x=35+(i-4)*155;k.control.setBounds(x,350,136,99);k.label.setBounds(x,449,136,21);}
- for(int i=8;i<10;++i){auto& k=dials[(size_t)i];int x=35+(i-8)*155;k.control.setBounds(x,531,136,96);k.label.setBounds(x,626,136,20);}
- for(int i=10;i<13;++i){auto& k=dials[(size_t)i];int x=35+(i-10)*155;k.control.setBounds(x,720,136,88);k.label.setBounds(x,808,136,20);}
+ for(int i=8;i<10;++i){auto& k=dials[(size_t)i];int x=35+(i-8)*155;k.control.setBounds(x,531,136,96);k.label.setBounds(x,630,136,20);}
+ for(int i=10;i<13;++i){auto& k=dials[(size_t)i];int x=35+(i-10)*155;k.control.setBounds(x,720,136,88);k.label.setBounds(x,812,136,20);}
  dials[13].control.setBounds(35,890,136,72);dials[13].label.setBounds(35,962,136,20);
  dials[14].control.setBounds(180,890,136,72);dials[14].label.setBounds(180,962,136,20);
  for(int i=0;i<3;++i){auto& k=choices[(size_t)i];k.label.setBounds(655,148+i*48,305,18);k.control.setBounds(655,166+i*48,305,27);}

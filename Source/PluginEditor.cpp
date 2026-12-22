@@ -24,10 +24,10 @@ SaturatorEditor::SaturatorEditor(SaturatorProcessor& p):AudioProcessorEditor(p),
  postAttach=std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.parameters,"postOn",postOn);
  setSize(1000,1000);startTimerHz(20);
 }
-void SaturatorEditor::timerCallback(){inDb=processor.inputMeter.load();outDb=processor.outputMeter.load();trimDb=processor.gainReduction.load();repaint(juce::Rectangle<int>(730,20,245,125));}
+void SaturatorEditor::timerCallback(){inDb=processor.inputMeter.load();outDb=processor.outputMeter.load();trimDb=processor.gainReduction.load();repaint(juce::Rectangle<int>(730,20,245,125));repaint(juce::Rectangle<int>(650,595,315,92));}
 void SaturatorEditor::paint(juce::Graphics& g){
- g.fillAll(bg);g.setColour(panel);g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(12),12);g.setColour(amber);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(12),12,2);
- g.setColour(cream);g.setFont(juce::Font(juce::FontOptions(31,juce::Font::bold)));g.drawText("SATURATOR   0.3",30,24,560,50,juce::Justification::centredLeft);
+ g.fillAll(bg);auto frame=getLocalBounds().toFloat().reduced(12);g.setGradientFill(juce::ColourGradient(juce::Colour(0xff303b40),frame.getX(),frame.getY(),juce::Colour(0xff1a242b),frame.getX(),frame.getBottom(),false));g.fillRoundedRectangle(frame,12);g.setColour(amber);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(12),12,2);
+ g.setColour(cream);g.setFont(juce::Font(juce::FontOptions(31,juce::Font::bold)));g.drawText("SATURATOR   0.3.1 TRIAL",30,24,560,50,juce::Justification::centredLeft);
  g.setFont(juce::Font(juce::FontOptions(12)));g.drawText("TRANSFORMER  /  TAPE  /  ANALOG CIRCUIT",32,76,600,24,juce::Justification::centredLeft);
  g.setColour(amber);g.drawLine(30,112,970,112,2);
  g.setColour(cream);g.setFont(juce::Font(juce::FontOptions(12)));
@@ -37,6 +37,19 @@ void SaturatorEditor::paint(juce::Graphics& g){
  g.setColour(amber);g.drawLine(30,300,970,300,1);g.drawLine(30,489,970,489,1);g.drawLine(30,700,970,700,1);
  g.setColour(cream);g.drawText("INPUT / DRIVE / OUTPUT",36,126,420,22,juce::Justification::centredLeft);g.drawText("PRE / POST FILTERING",36,316,420,22,juce::Justification::centredLeft);g.drawText("CHARACTER / BIAS / SIGNAL ROUTING",36,502,520,22,juce::Justification::centredLeft);g.drawText("INDIVIDUAL STAGE DRIVE OFFSETS",36,703,520,22,juce::Justification::centredLeft);
  g.drawText("TRANSFORMER 2 / BROKEN / LO-FI",36,876,650,22,juce::Justification::centredLeft);
+ // Warm drive visualization, derived from measured input and applied drive.
+ // This is input drive level, not an asserted measurement of harmonic distortion.
+ auto drive=processor.parameters.getRawParameterValue("drive")->load();
+ auto driveLevel=juce::jlimit(0.f,1.f,(inDb+drive+48.f)/60.f);
+ juce::Rectangle<float> glow(655.f,598.f,305.f,82.f);
+ g.setColour(juce::Colour(0xff13191d));g.fillRoundedRectangle(glow,8.f);
+ for(int i=0;i<24;++i){
+  float x=glow.getX()+10.f+i*12.f;
+  float strength=juce::jlimit(0.f,1.f,driveLevel*24.f-i);
+  auto c=amber.interpolatedWith(juce::Colour(0xfff26336),i/23.f);
+  g.setColour(c.withAlpha(.12f+.88f*strength));g.fillRoundedRectangle(x,glow.getY()+13.f,8.f,30.f,3.f);
+ }
+ g.setColour(cream);g.setFont(juce::FontOptions(11.f));g.drawText("DRIVE LEVEL",glow.toNearestInt().reduced(10,0).withTrimmedTop(48),juce::Justification::centredLeft);
  g.setFont(juce::Font(juce::FontOptions(11)));g.drawText("Stage drives offset master drive (0 dB = linked). Transformer 2 defaults to Off.",440,956,520,28,juce::Justification::centredRight);
 }
 void SaturatorEditor::resized(){

@@ -11,7 +11,7 @@ public:
  void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&) override;
  juce::AudioProcessorEditor* createEditor() override;
  bool hasEditor() const override {return true;}
- const juce::String getName() const override {return "Saturator 0.3";}
+ const juce::String getName() const override {return "Saturator 0.3.1 Trial";}
  bool acceptsMidi() const override {return false;}
  bool producesMidi() const override {return false;}
  bool isMidiEffect() const override {return false;}
@@ -45,6 +45,11 @@ private:
  struct LofiState {float hp1=0,hp2=0,lp1=0,lp2=0,resonanceLow=0,resonanceBand=0,headLow=0;};
  std::array<std::array<LofiState,4>,2> lofiStates{};
  float cachedCoefficients[15]{};
+ struct LofiCoefficients {float h=0,l=0,g=0,a1=0,resAmount=0,headPole=0,headAmount=0;};
+ std::array<LofiCoefficients,4> lofiCoefficients{};
+ float transformerSupply=1.f,tapeDropout=1.f,circuitSupply=1.f,hfAttack=0.f,hfRelease=0.f;
+ float transformerOffset[2]{},circuitOffset=0.f;
+ void prepareStageConstants(float rate,float bias);
  int tapeDelayLength=0,tapeWrite=0;
  double transportTime=0.0;
  std::array<std::unique_ptr<juce::dsp::Oversampling<float>>,4> oversamplers;

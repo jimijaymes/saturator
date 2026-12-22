@@ -63,15 +63,25 @@ void SaturatorProcessor::prepareToPlay(double sampleRate,int block){
  fixedLatency=maxOversamplingLatency+transportLatency;
  setLatencySamples(fixedLatency);
 }
-float SaturatorProcessor::lofiBandwidth(float x,int channel,int which,float rate){
- if(!cachedLofi || cachedModels[which]==0)return x;
- // Component-inspired voicings, not measured impulse responses:
- // tape: head-gap/spacing loss, reproduce EQ and head bump;
- // preamp: coupling-capacitor bass loss, loaded transformer resonance;
- // console: aged coupling caps and feedback-dependent presence.
+void SaturatorProcessor::prepareStageConstants(float rate,float bias){
+ transformerSupply=1.f-.92f*std::pow(juce::jlimit(0.f,1.f,cachedBroken),2.4f);
+ tapeDropout=1.f-.90f*std::pow(cachedBroken,3.4f);
+ circuitSupply=1.f-.93f*std::pow(cachedBroken,2.6f);
+ hfAttack=p(900.f,rate);hfRelease=p(85.f,rate);
+ const float asym[]={0,.035f,.085f,.075f,.045f,.02f,.095f,.045f};
+ transformerOffset[0]=std::tanh(asym[cachedModels[0]]+bias*.1f);
+ transformerOffset[1]=std::tanh(asym[cachedModels[3]]+bias*.1f);
+ circuitOffset=0.f;
+ switch(cachedModels[2]){
+  case 1:circuitOffset=sat(.18f+bias*.18f);break;
+  case 4:circuitOffset=sat(.28f+bias*.25f);break;
+  case 5:circuitOffset=sat(.45f+bias*.3f);break;
+ }
+ if(!cachedLofi)return;
+ for(int which=0;which<4;++which){
+  if(cachedModels[which]==0)continue;
  const int model=cachedModels[which];
  const float age=cachedBroken;
- auto& f=lofiStates[(size_t)channel][(size_t)which];
  float hpHz,lpHz,resHz,resAmount,headHz=0.f,headAmount=0.f;
  if(which==1){
   // Spacing/azimuth loss is progressively steeper at short wavelengths,
@@ -99,6 +109,23 @@ float SaturatorProcessor::lofiBandwidth(float x,int channel,int which,float rate
   resAmount=.13f+.13f*age;
  }
  const float h=p(hpHz,rate),l=p(lpHz,rate);
+ const float frequency=juce::jmin(resHz,rate*.35f);
+ const float g=std::tan(juce::MathConstants<float>::pi*frequency/rate);
+ const float damping=1.1f;
+ const float a1=1.f/(1.f+g*(g+damping));
+ lofiCoefficients[(size_t)which]={h,l,g,a1,resAmount,which==1?p(headHz,rate):0.f,headAmount};
+
+ }
+}
+float SaturatorProcessor::lofiBandwidth(float x,int channel,int which,float rate){
+ if(!cachedLofi || cachedModels[which]==0)return x;
+ // Component-inspired voicings, not measured impulse responses:
+ // tape: head-gap/spacing loss, reproduce EQ and head bump;
+ // preamp: coupling-capacitor bass loss, loaded transformer resonance;
+ // console: aged coupling caps and feedback-dependent presence.
+ auto& f=lofiStates[(size_t)channel][(size_t)which];
+ const auto& coeff=lofiCoefficients[(size_t)which];
+ const float h=coeff.h,l=coeff.l;
  f.hp1=h*f.hp1+(1.f-h)*x;
  float y=x-f.hp1;
  // Separate coupling stages approximate the cumulative LF phase response.
@@ -106,21 +133,18 @@ float SaturatorProcessor::lofiBandwidth(float x,int channel,int which,float rate
  y-=.55f*f.hp2;
  // Stable TPT state-variable resonant band-pass for transformer loading
  // or console presence. Band energy is limited to avoid large peaks.
- const float frequency=juce::jmin(resHz,rate*.35f);
- const float g=std::tan(juce::MathConstants<float>::pi*frequency/rate);
- const float damping=1.1f;
- const float a1=1.f/(1.f+g*(g+damping));
+ const float g=coeff.g,damping=1.1f,a1=coeff.a1;
  const float high=(y-(damping+g)*f.resonanceBand-f.resonanceLow)*a1;
  const float band=g*high+f.resonanceBand;
  const float low=g*band+f.resonanceLow;
  f.resonanceBand=g*high+band;
  f.resonanceLow=g*band+low;
- y+=resAmount*band;
+ y+=coeff.resAmount*band;
  if(which==1){
   // Low-frequency head bump from reproduce head / EQ interaction.
-  const float headPole=p(headHz,rate);
+  const float headPole=coeff.headPole;
   f.headLow=headPole*f.headLow+(1.f-headPole)*y;
-  y+=headAmount*f.headLow;
+  y+=coeff.headAmount*f.headLow;
  }
  // Tape spacing loss is steeper than a single pole. The second pole
  // also approximates finite head-gap loss; other stages use milder loading.
@@ -151,9 +175,9 @@ float SaturatorProcessor::stage(float x,int channel,int which,float drive,float 
   const float coreDist=(core-s.flux*magnetDrive[model]*drive*.22f)*(.04f+.15f*character);
   const float amp=x*drive*(.65f+amplifierDrive[model]*character);
   const float broken=juce::jlimit(0.f,1.f,(cachedBroken));
-  const float supply=1.f-.92f*std::pow(broken,2.4f);
+  const float supply=transformerSupply;
   const float starve=juce::jlimit(.02f,1.f,supply+.24f*std::abs(amp));
-  float ampY=starve*(std::tanh(amp/juce::jmax(.12f,supply)+asym[model]+bias*.1f)-std::tanh(asym[model]+bias*.1f));
+  float ampY=starve*(std::tanh(amp/juce::jmax(.12f,supply)+asym[model]+bias*.1f)-transformerOffset[which==3?1:0]);
   ampY/=juce::jmax(.1f,drive*(.65f+amplifierDrive[model]*character));
   // Blend a predominantly clean signal with amplifier compression and
   // the nonlinear magnetic branch; load response changes with model.
@@ -181,7 +205,7 @@ float SaturatorProcessor::stage(float x,int channel,int which,float drive,float 
   // Frequency-dependent high-level HF compression (self-erasure proxy).
   // Envelope tracks high-frequency programme energy, not broadband drive.
   const float hfLevel=std::abs(hf);
-  const float hfAttack=p(900.f,rate),hfRelease=p(85.f,rate);
+
   const float hfCoeff=hfLevel>s.tapeHFEnv?hfAttack:hfRelease;
   s.tapeHFEnv=hfCoeff*s.tapeHFEnv+(1-hfCoeff)*hfLevel;
   constexpr float nominalTapeHeadroom=.25f; // ~12 dB nominal calibration shift
@@ -191,7 +215,7 @@ float SaturatorProcessor::stage(float x,int channel,int which,float drive,float 
   const float record=x-hf*(1.f-hfGain)+.025f*character*s.tapeLow;
   const float magneticBias=bias*.12f;
   const float broken=cachedBroken;
-  const float dropout=1.f-.90f*std::pow(broken,3.4f);
+  const float dropout=tapeDropout;
   const float dropoutGate=juce::jlimit(.015f,1.f,dropout+.35f*std::abs(record));
   const float field=record*magneticDrive+magneticBias;
   // C1-continuous magnetic saturation: slope is exactly 1 below the
@@ -220,12 +244,12 @@ float SaturatorProcessor::stage(float x,int channel,int which,float drive,float 
  s.circuitCap=capPole*s.circuitCap+(1-capPole)*x;
  float signal=(x-s.circuitCap)*drive;
  const float broken=cachedBroken;
- const float supply=1.f-.93f*std::pow(broken,2.6f);
+ const float supply=circuitSupply;
  const float starve=juce::jlimit(.015f,1.f,supply+.28f*std::abs(signal));
  signal/=juce::jmax(.12f,supply);
  float y=signal;
  switch(model){
-  case 1: y=sat(signal+.18f+bias*.18f)-sat(.18f+bias*.18f);break;
+  case 1: y=sat(signal+.18f+bias*.18f)-circuitOffset;break;
   case 2: {
    // A correctly biased push-pull Class AB stage has no hard dead zone.
    // Smooth transfer between devices; residual crossover distortion
@@ -240,8 +264,8 @@ float SaturatorProcessor::stage(float x,int channel,int which,float drive,float 
    break;
   }
   case 3: y=juce::jlimit(-1.05f,1.05f,signal+.04f*signal*signal);break;
-  case 4: y=sat(signal*.8f+.28f+bias*.25f)-sat(.28f+bias*.25f);break;
-  case 5: y=sat(signal*1.35f+.45f+bias*.3f)-sat(.45f+bias*.3f);break;
+  case 4: y=sat(signal*.8f+.28f+bias*.25f)-circuitOffset;break;
+  case 5: y=sat(signal*1.35f+.45f+bias*.3f)-circuitOffset;break;
  }
  float top=cachedCoefficients[7];
  s.circuitBias=top*s.circuitBias+(1-top)*y;
@@ -303,6 +327,7 @@ void SaturatorProcessor::processChunk(juce::AudioBuffer<float>& buffer,int count
  cachedCoefficients[9]=p(preLP,rate);
  cachedCoefficients[10]=p(postHP,rate);
  cachedCoefficients[11]=p(postLP,rate);
+ prepareStageConstants(rate,brokenBias);
  for(int c=0;c<channels;++c){
   auto* data=up.getChannelPointer((size_t)c);
   for(size_t i=0;i<up.getNumSamples();++i){

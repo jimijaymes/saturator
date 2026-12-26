@@ -15,6 +15,6 @@ jobs:
         run: cmake --build build --config Release --parallel 4
       - uses: actions/upload-artifact@v4
         with:
-          name: Saturator-Windows-VST3
+          name: Saturator-0.4-Windows-VST3
           path: build/Saturator_artefacts/Release/VST3/**
           if-no-files-found: error

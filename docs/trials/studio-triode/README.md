@@ -58,3 +58,7 @@ g++ -O3 -std=c++17 -DNDEBUG -ISource docs/trials/studio-triode/triode_cpu.cpp -o
 ```
 
 Do not promote until listening/integration validation and user approval.
+
+## Approved promotion — 0.4.0, 2026-12-26
+
+User approved the trial's implementation. The DSP changes are promoted unchanged to main, preserving previous VST3 identities via a new version, bundle ID and plugin code. Circuit/reference tests and JUCE-header syntax checks passed in the trial; full linked Windows build, host and listening validation remain pending. Nominal engineering assumptions and added processing cost remain as documented.

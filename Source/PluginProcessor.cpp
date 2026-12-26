@@ -240,7 +240,8 @@ float SaturatorProcessor::stage(float x,int channel,int which,float drive,float 
    break;
   }
   case 3: y=juce::jlimit(-1.05f,1.05f,signal+.04f*signal*signal);break;
-  case 4: y=sat(signal*.8f+.28f+bias*.25f)-sat(.28f+bias*.25f);break;
+  case 4: // Load-line valve stage; use physical B+ instead of dividing the grid drive by the starved rail.
+   y=(float)s.triode.process(signal*juce::jmax(.12f,supply),supply,bias,rate);break;
   case 5: y=sat(signal*1.35f+.45f+bias*.3f)-sat(.45f+bias*.3f);break;
  }
  float top=cachedCoefficients[7];
@@ -409,3 +410,4 @@ juce::AudioProcessorEditor* SaturatorProcessor::createEditor(){return new Satura
 void SaturatorProcessor::getStateInformation(juce::MemoryBlock& b){auto xml=parameters.copyState().createXml();copyXmlToBinary(*xml,b);}
 void SaturatorProcessor::setStateInformation(const void* data,int bytes){if(auto xml=getXmlFromBinary(data,bytes))if(xml->hasTagName(parameters.state.getType()))parameters.replaceState(juce::ValueTree::fromXml(*xml));}
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new SaturatorProcessor();}
+
